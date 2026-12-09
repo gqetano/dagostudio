@@ -33,6 +33,9 @@
   .brand { position: sticky; top: 0; z-index: 3; background: #fff; padding: 20px 20px 18px; border-bottom: 1px solid var(--line); }
   .brand h1 { margin: 0; font-size: 22px; font-weight: 500; line-height: 1; letter-spacing: -.03em; }
   section { padding: 16px 20px 18px; border-bottom: 1px solid var(--line); }
+  /* Immagini e Colori stanno nello stesso pannello (su telefono una sola schermata),
+     separati da una riga come due sezioni */
+  .subsec { margin: 18px -20px 0; padding: 16px 20px 0; border-top: 1px solid var(--line); }
   h2 { margin: 0 0 12px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
   .row { margin-top: 16px; }
   h2 + .row { margin-top: 0; }
@@ -219,9 +222,7 @@
         <input type="range" id="zoom" min="10" max="300" step="1" value="100">
       </div>
     </div>
-  </section>
-
-  <section>
+    <div class="subsec">
     <h2>Colori</h2>
     <div class="row">
       <div class="label"><span>Sfondo</span><output id="bgName"></output></div>
@@ -230,6 +231,7 @@
     <div class="row">
       <div class="label"><span>Logo</span><output id="logoName"></output></div>
       <div class="swatches" id="logoSwatches"></div>
+    </div>
     </div>
   </section>
 
