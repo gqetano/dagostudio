@@ -1975,8 +1975,11 @@
       // Document's bubbling pointermove follows scene's updateCursor,
       // ensuring the small dot overrides any photographic arrow.
       document.addEventListener('pointermove', updateNavigationDot);
+      // Also hide when the pointer moves into an embedded frame (Calendly):
+      // the page stops receiving its position there, so the dot would freeze.
       document.addEventListener('pointerout', event => {
-        if (!event.relatedTarget) {
+        const into = event.relatedTarget;
+        if (!into || into.tagName === 'IFRAME' || into.closest?.('#calendlyEmbed iframe')) {
           cursorDot.style.visibility = 'hidden';
           cursorAction.style.visibility = 'hidden';
           cursorArrow.style.visibility = 'hidden';
