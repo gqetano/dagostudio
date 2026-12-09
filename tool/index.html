@@ -111,6 +111,12 @@
   .btn:hover { background: var(--ink); color: #fff; }
   .btn.solid { background: var(--ink); color: #fff; }
   .btn.solid:hover { background: var(--red); border-color: var(--red); }
+  /* telefono: pannello "Salva nelle Foto" quando il foglio di condivisione va aperto con un tocco */
+  .share-sheet { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(0,0,0,.35); padding: 16px; }
+  .share-sheet[hidden] { display: none; }
+  .share-sheet > div { width: 100%; max-width: 420px; background: #fff; padding: 16px; display: grid; gap: 8px; }
+  .share-sheet p { margin: 0 0 4px; color: var(--mute); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .link { border: 0; background: none; padding: 0; color: var(--mute); text-decoration: underline; text-underline-offset: .15em; }
   .link:hover { color: var(--red); }
@@ -304,6 +310,13 @@
   <div id="drop">Rilascia la foto</div>
 </main>
 
+<div class="share-sheet" id="shareSheet" hidden>
+  <div>
+    <p id="shareMsg">Immagine pronta.</p>
+    <button type="button" class="btn solid" id="shareGo">Salva nelle Foto</button>
+    <button type="button" class="btn" id="shareCancel">Annulla</button>
+  </div>
+</div>
 <script>
 (() => {
   // ── Logo approvato: geometria e spaziatura IDENTICHE a assets/logo-originale.svg
@@ -1071,7 +1084,34 @@
     end.setUint32(12, dirSize, true); end.setUint32(16, offset, true);
     return new Blob([...parts, ...dir, end], { type: 'application/zip' });
   }
-  function deliver(files, ext) {
+  // Su telefono il PNG non va nei Download ma nel foglio di condivisione di iOS/Android,
+  // dove c'è "Salva immagine" (finisce nella libreria Foto). Con più slide si
+  // condividono tutte le immagini insieme, niente ZIP. Su computer resta il download.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  let pendingShare = null;
+  async function shareFiles(list) {
+    try { await navigator.share({ files: list }); return true; }
+    catch (err) { return err && err.name === 'AbortError' ? true : err; }   // AbortError = l'utente ha chiuso il foglio
+  }
+  $('shareGo').addEventListener('click', async () => {
+    const list = pendingShare; $('shareSheet').hidden = true; pendingShare = null;
+    if (list) { const r = await shareFiles(list); if (r !== true) list.forEach(f => download(f, f.name)); }
+  });
+  $('shareCancel').addEventListener('click', () => { $('shareSheet').hidden = true; pendingShare = null; });
+  async function sharePng(files) {
+    if (!touch || !navigator.canShare) return false;
+    const list = files.map(f => new File([f.data], f.name, { type: 'image/png' }));
+    if (!navigator.canShare({ files: list })) return false;
+    const r = await shareFiles(list);
+    if (r === true) return true;
+    // Il browser vuole un tocco "fresco" (la creazione del PNG ha richiesto tempo): chiedilo.
+    pendingShare = list;
+    $('shareMsg').textContent = list.length > 1 ? `${list.length} immagini pronte.` : 'Immagine pronta.';
+    $('shareSheet').hidden = false;
+    return true;
+  }
+  async function deliver(files, ext) {
+    if (ext === 'png' && await sharePng(files)) return;
     if (files.length === 1) download(new Blob([files[0].data], { type: ext === 'png' ? 'image/png' : 'image/svg+xml' }), `${base()}_${stamp()}.${ext}`);
     else download(zip(files), `${base()}_carosello_${ext}_${stamp()}.zip`);
   }
@@ -1096,7 +1136,7 @@
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
       files.push({ name: `${base()}_${num(i)}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
     }
-    deliver(files, 'png');
+    await deliver(files, 'png');
   });
   $('exportSvg').addEventListener('click', () => {
     settle();
