@@ -219,7 +219,7 @@
     <div id="photoTools" hidden>
       <div class="row">
         <div class="label"><span>Zoom foto selezionata</span><output id="zoomOut"></output></div>
-        <input type="range" id="zoom" min="1" max="100" step="1" value="1">
+        <input type="range" id="zoom" min="10" max="300" step="1" value="100">
       </div>
     </div>
   </section>
@@ -289,6 +289,7 @@
         <g id="guideSlides" class="guide" stroke="#FF0000" stroke-width="1" visibility="hidden"></g>
         <g id="selPhoto" class="guide" visibility="hidden"><rect stroke="#FFFFFF" stroke-width="4"/><rect stroke="#FF00FF" stroke-width="2"/></g>
         <g id="guideSnap" class="guide" stroke="#FF00FF" stroke-width="1"></g>
+        <g id="photoHandles" class="guide" stroke="#FF00FF" stroke-width="1"></g>
       </svg>
     </div>
     <div class="slides-ctl">
@@ -494,6 +495,12 @@
     // Contorno magenta solo mentre la foto si sta agganciando a qualcosa, poi sparisce.
     so.setAttribute('visibility', sel && snapping ? 'visible' : 'hidden');
     if (sel) { const r = photoRect(sel, g); so.querySelectorAll('rect').forEach(el => { el.setAttribute('x', r.x); el.setAttribute('y', r.y); el.setAttribute('width', r.w); el.setAttribute('height', r.h); }); }
+    // maniglie della foto selezionata: 8 quadratini bianchi bordati di magenta, senza contorno fisso
+    let phs = '';
+    if (sel) photoHandles(sel, g).forEach(h => {
+      phs += `<rect x="${h.x - hs / 2}" y="${h.y - hs / 2}" width="${hs}" height="${hs}" style="fill:#fff"/>`;
+    });
+    $('photoHandles').innerHTML = phs;
     fit();
   }
   // ── Box del logo: maniglie per allargarlo / stringerlo (larghezza = Dimensione,
@@ -506,6 +513,29 @@
       { id: 'nw', x: x0, y: y0 }, { id: 'n', x: xm, y: y0 }, { id: 'ne', x: x1, y: y0 }, { id: 'e', x: x1, y: ym },
       { id: 'se', x: x1, y: y1 }, { id: 's', x: xm, y: y1 }, { id: 'sw', x: x0, y: y1 }, { id: 'w', x: x0, y: ym },
     ];
+  }
+  // ── Foto selezionata: maniglie per ingrandirla / rimpicciolirla, sempre in
+  //    proporzione (la foto non si deforma). Il lato o l'angolo opposto resta fermo.
+  function photoHandles(ph, g) {
+    const r = photoRect(ph, g), x0 = r.x, x1 = r.x + r.w, xm = x0 + r.w / 2, y0 = r.y, y1 = r.y + r.h, ym = y0 + r.h / 2;
+    return [
+      { id: 'nw', x: x0, y: y0 }, { id: 'n', x: xm, y: y0 }, { id: 'ne', x: x1, y: y0 }, { id: 'e', x: x1, y: ym },
+      { id: 'se', x: x1, y: y1 }, { id: 's', x: xm, y: y1 }, { id: 'sw', x: x0, y: y1 }, { id: 'w', x: x0, y: ym },
+    ];
+  }
+  const ZOOM_MIN = .1, ZOOM_MAX = 3;
+  function resizePhoto(d, p, g) {
+    const ph = state.photos[d.photo], r0 = d.rect, h = d.handle;
+    const dx = p.x - d.p0.x, dy = p.y - d.p0.y;
+    const fx = h.includes('e') ? (r0.w + dx) / r0.w : h.includes('w') ? (r0.w - dx) / r0.w : null;
+    const fy = h.includes('s') ? (r0.h + dy) / r0.h : h.includes('n') ? (r0.h - dy) / r0.h : null;
+    let f = fx === null ? fy : fy === null ? fx : (Math.abs(fx - 1) >= Math.abs(fy - 1) ? fx : fy);
+    ph.zoom = clamp(d.zoom * f, ZOOM_MIN, ZOOM_MAX);
+    f = ph.zoom / d.zoom;
+    const w = r0.w * f, hh = r0.h * f;
+    const x = h.includes('w') ? r0.x + r0.w - w : h.includes('e') ? r0.x : r0.x + (r0.w - w) / 2;
+    const y = h.includes('n') ? r0.y + r0.h - hh : h.includes('s') ? r0.y : r0.y + (r0.h - hh) / 2;
+    ph.u = (x + w / 2) / g.W; ph.v = (y + hh / 2) / g.H;
   }
   const CURSORS = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
   function resizeBox(d, p) {
@@ -689,8 +719,8 @@
     const ph = state.photos[state.sel];
     $('photoTools').hidden = !ph;
     if (ph) {
-      const z = Math.round(1 + (ph.zoom - 1) / 2 * 99);
-      $('zoom').value = z; $('zoomOut').textContent = z;
+      const z = Math.round(ph.zoom * 100);
+      $('zoom').value = z; $('zoomOut').textContent = z + '%';
     }
     $('slideRemove').hidden = state.slides < 2;
   }
@@ -730,10 +760,10 @@
   }
   $('photoPick').addEventListener('click', () => $('photoInput').click());
   $('photoInput').addEventListener('change', e => { addPhotos(e.target.files); e.target.value = ''; });
-  // Zoom 1–100: 1 = la foto copre esattamente una slide, 100 = 3×. Resta centrata.
+  // Zoom 10–300 %: 100 % = la foto copre esattamente una slide. Resta centrata.
   $('zoom').addEventListener('input', e => {
     const ph = state.photos[state.sel]; if (!ph) return;
-    ph.zoom = 1 + (e.target.value - 1) / 99 * 2; $('zoomOut').textContent = e.target.value; paint();
+    ph.zoom = e.target.value / 100; $('zoomOut').textContent = e.target.value + '%'; paint();
   });
   let dragDepth = 0;
   window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
@@ -832,6 +862,13 @@
       const h = handles(g).find(h => Math.abs(p.x - h.x) <= r && Math.abs(p.y - h.y) <= r);
       if (h) return { mode: 'resize', handle: h.id };
     }
+    // 0b. maniglie della foto selezionata
+    const selPh = state.photos[state.sel];
+    if (selPh) {
+      const g = geo(), r = HANDLE_PX * canvasPerPx(g) * 0.9;
+      const h = photoHandles(selPh, g).find(h => Math.abs(p.x - h.x) <= r && Math.abs(p.y - h.y) <= r);
+      if (h) return { mode: 'photoResize', handle: h.id, photo: state.sel };
+    }
     // 1. dentro il box comanda il logo: click = rimescola, trascina = sposta il box
     //    (sul pieno di una lettera: sposta solo quella lettera).
     //    Con ⌘ / Ctrl premuto si prende invece la foto che sta sotto.
@@ -849,7 +886,8 @@
     const p = toArt(e), g = geo(), hit = pick(p, e.target, e.metaKey || e.ctrlKey), ph = state.photos[hit.photo];
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: p, last: p, moved: false, ...hit,
              u: ph && ph.u, v: ph && ph.v, left: g.left, top: g.top, fx: state.fx, fy: state.fy,
-             box: { left: g.left, top: g.top, logoW: g.logoW, bandH: g.bandH } };
+             box: { left: g.left, top: g.top, logoW: g.logoW, bandH: g.bandH },
+             rect: ph && photoRect(ph, g), zoom: ph && ph.zoom };
     if (hit.mode === 'photo' && state.sel !== hit.photo) { state.sel = hit.photo; sync(); paint(); }
     art.setPointerCapture(e.pointerId);
   });
@@ -857,7 +895,7 @@
     const p = toArt(e);
     if (!drag) {
       const hit = pick(p, e.target, e.metaKey || e.ctrlKey), m = hit.mode;
-      art.style.cursor = m === 'resize' ? CURSORS[hit.handle] : m === 'letter' ? 'ns-resize' : m === 'band' || m === 'photo' ? 'move' : 'default';
+      art.style.cursor = m === 'resize' || m === 'photoResize' ? CURSORS[hit.handle] : m === 'letter' ? 'ns-resize' : m === 'band' || m === 'photo' ? 'move' : 'default';
       return;
     }
     if (e.pointerId !== drag.id) return;
@@ -884,6 +922,9 @@
       state.fx = lock === 'x' || freeX <= 0 ? drag.fx : clamp((snapLeft(drag.left + p.x - drag.p0.x, g) - g.safe.x) / freeX, 0, 1);
       state.fy = lock === 'y' || freeY <= 0 ? drag.fy : snap((drag.top + p.y - drag.p0.y - g.safe.y) / freeY);
       sync(); guides(true); shownY = targetY(geo()); paint();
+    } else if (drag.mode === 'photoResize') {
+      resizePhoto(drag, p, g);
+      sync(); paint();
     } else if (drag.mode === 'photo') {
       const ph = state.photos[drag.photo], lock = axisLock(e, p);
       ph.u = lock === 'x' ? drag.u : drag.u + (p.x - drag.p0.x) / g.W;
